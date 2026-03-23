@@ -5,6 +5,7 @@ package workspaceservice
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -117,6 +118,55 @@ func (svc *WorkspaceService) ListWorkspaces() (waveobj.WorkspaceList, error) {
 	ctx, cancelFn := context.WithTimeout(context.Background(), DefaultTimeout)
 	defer cancelFn()
 	return wcore.ListWorkspaces(ctx)
+}
+
+func (svc *WorkspaceService) ExportWorkspace_Meta() tsgenmeta.MethodMeta {
+	return tsgenmeta.MethodMeta{
+		ArgNames:   []string{"workspaceId"},
+		ReturnDesc: "workspaceJson",
+	}
+}
+
+func (svc *WorkspaceService) ExportWorkspace(workspaceId string) (string, error) {
+	ctx, cancelFn := context.WithTimeout(context.Background(), DefaultTimeout)
+	defer cancelFn()
+	portWorkspace, err := wcore.ExportWorkspace(ctx, workspaceId)
+	if err != nil {
+		return "", fmt.Errorf("error exporting workspace: %w", err)
+	}
+	barr, err := json.MarshalIndent(portWorkspace, "", "  ")
+	if err != nil {
+		return "", fmt.Errorf("error marshaling exported workspace: %w", err)
+	}
+	return string(barr), nil
+}
+
+func (svc *WorkspaceService) ImportWorkspace_Meta() tsgenmeta.MethodMeta {
+	return tsgenmeta.MethodMeta{
+		ArgNames:   []string{"ctx", "workspaceName", "jsonPayload"},
+		ReturnDesc: "workspaceId",
+	}
+}
+
+func (svc *WorkspaceService) ImportWorkspace(ctx context.Context, workspaceName string, jsonPayload string) (string, waveobj.UpdatesRtnType, error) {
+	ctx = waveobj.ContextWithUpdates(ctx)
+	workspaceId, err := wcore.ImportWorkspace(ctx, workspaceName, jsonPayload)
+	if err != nil {
+		return "", nil, fmt.Errorf("error importing workspace: %w", err)
+	}
+
+	wps.Broker.Publish(wps.WaveEvent{
+		Event: wps.Event_WorkspaceUpdate,
+	})
+
+	updates := waveobj.ContextGetUpdatesRtn(ctx)
+	go func() {
+		defer func() {
+			panichandler.PanicHandler("WorkspaceService:ImportWorkspace:SendUpdateEvents", recover())
+		}()
+		wps.Broker.SendUpdateEvents(updates)
+	}()
+	return workspaceId, updates, nil
 }
 
 func (svc *WorkspaceService) CreateTab_Meta() tsgenmeta.MethodMeta {

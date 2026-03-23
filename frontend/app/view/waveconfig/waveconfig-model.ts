@@ -9,6 +9,7 @@ import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { SecretsContent } from "@/app/view/waveconfig/secretscontent";
 import { WaveConfigView } from "@/app/view/waveconfig/waveconfig";
 import type { WaveConfigEnv } from "@/app/view/waveconfig/waveconfigenv";
+import { WorkspaceContent, type WorkspaceConfigEntry } from "@/app/view/waveconfig/workspacecontent";
 import { base64ToString, stringToBase64 } from "@/util/util";
 import { atom, type Atom, type PrimitiveAtom } from "jotai";
 import type * as MonacoTypes from "monaco-editor";
@@ -26,6 +27,7 @@ export type ConfigFile = {
     docsUrl?: string;
     validator?: ConfigValidator;
     isSecrets?: boolean;
+    isWorkspaces?: boolean;
     hasJsonView?: boolean;
     visualComponent?: React.ComponentType<{ model: WaveConfigViewModel }>;
 };
@@ -114,6 +116,14 @@ function makeConfigFiles(isWindows: boolean): ConfigFile[] {
             hasJsonView: false,
             visualComponent: SecretsContent,
         },
+        {
+            name: "Workspaces",
+            path: "workspaces",
+            description: "Import and export per-workspace JSON",
+            isWorkspaces: true,
+            hasJsonView: false,
+            visualComponent: WorkspaceContent,
+        },
     ];
 }
 
@@ -172,6 +182,12 @@ export class WaveConfigViewModel implements ViewModel {
     newSecretValueAtom: PrimitiveAtom<string>;
     storageBackendErrorAtom: PrimitiveAtom<string | null>;
     secretValueRef: HTMLTextAreaElement | null = null;
+    workspaceEntriesAtom: PrimitiveAtom<WorkspaceConfigEntry[]>;
+    selectedWorkspaceIdAtom: PrimitiveAtom<string | null>;
+    workspaceExportJsonAtom: PrimitiveAtom<string>;
+    workspaceImportJsonAtom: PrimitiveAtom<string>;
+    workspaceImportNameAtom: PrimitiveAtom<string>;
+    workspaceBusyAtom: PrimitiveAtom<boolean>;
 
     constructor({ blockId, nodeModel, tabModel, waveEnv }: ViewModelInitType) {
         this.blockId = blockId;
@@ -211,6 +227,12 @@ export class WaveConfigViewModel implements ViewModel {
         this.newSecretNameAtom = atom<string>("");
         this.newSecretValueAtom = atom<string>("");
         this.storageBackendErrorAtom = atom<string | null>(null) as PrimitiveAtom<string | null>;
+        this.workspaceEntriesAtom = atom<WorkspaceConfigEntry[]>([]);
+        this.selectedWorkspaceIdAtom = atom<string | null>(null);
+        this.workspaceExportJsonAtom = atom<string>("");
+        this.workspaceImportJsonAtom = atom<string>("");
+        this.workspaceImportNameAtom = atom<string>("");
+        this.workspaceBusyAtom = atom<boolean>(false);
 
         this.checkPresetsJsonExists();
         this.initialize();
@@ -292,6 +314,16 @@ export class WaveConfigViewModel implements ViewModel {
             globalStore.set(this.isLoadingAtom, false);
             this.checkStorageBackend();
             this.refreshSecrets();
+            return;
+        }
+        if (file.isWorkspaces) {
+            globalStore.set(this.selectedFileAtom, file);
+            this.env.rpc.SetMetaCommand(TabRpcClient, {
+                oref: makeORef("block", this.blockId),
+                meta: { file: file.path },
+            });
+            globalStore.set(this.isLoadingAtom, false);
+            void this.refreshWorkspaceEntries();
             return;
         }
 
@@ -598,5 +630,93 @@ export class WaveConfigViewModel implements ViewModel {
             return true;
         }
         return false;
+    }
+
+    async refreshWorkspaceEntries() {
+        globalStore.set(this.workspaceBusyAtom, true);
+        globalStore.set(this.errorMessageAtom, null);
+        try {
+            const workspaceRefs = await this.env.services.workspace.ListWorkspaces();
+            const entries = await Promise.all(
+                (workspaceRefs ?? []).map(async (entry) => {
+                    const workspace = await this.env.services.workspace.GetWorkspace(entry.workspaceid);
+                    return {
+                        workspaceId: workspace.oid,
+                        name: workspace.name ?? "",
+                        icon: workspace.icon ?? "",
+                        color: workspace.color ?? "",
+                    } satisfies WorkspaceConfigEntry;
+                })
+            );
+            globalStore.set(this.workspaceEntriesAtom, entries);
+
+            const currentSelected = globalStore.get(this.selectedWorkspaceIdAtom);
+            const defaultWorkspaceId = currentSelected && entries.some((entry) => entry.workspaceId === currentSelected)
+                ? currentSelected
+                : entries[0]?.workspaceId ?? null;
+            globalStore.set(this.selectedWorkspaceIdAtom, defaultWorkspaceId);
+            if (defaultWorkspaceId) {
+                await this.exportWorkspace(defaultWorkspaceId);
+            } else {
+                globalStore.set(this.workspaceExportJsonAtom, "");
+            }
+        } catch (error) {
+            globalStore.set(this.errorMessageAtom, `Failed to load workspaces: ${error.message || String(error)}`);
+        } finally {
+            globalStore.set(this.workspaceBusyAtom, false);
+        }
+    }
+
+    async exportWorkspace(workspaceId: string) {
+        if (!workspaceId) {
+            globalStore.set(this.workspaceExportJsonAtom, "");
+            return;
+        }
+        globalStore.set(this.workspaceBusyAtom, true);
+        globalStore.set(this.errorMessageAtom, null);
+        try {
+            const exportedJson = await this.env.services.workspace.ExportWorkspace(workspaceId);
+            globalStore.set(this.selectedWorkspaceIdAtom, workspaceId);
+            globalStore.set(this.workspaceExportJsonAtom, exportedJson ?? "");
+        } catch (error) {
+            globalStore.set(this.errorMessageAtom, `Failed to export workspace: ${error.message || String(error)}`);
+        } finally {
+            globalStore.set(this.workspaceBusyAtom, false);
+        }
+    }
+
+    setWorkspaceImportJson(value: string) {
+        globalStore.set(this.workspaceImportJsonAtom, value);
+    }
+
+    setWorkspaceImportName(value: string) {
+        globalStore.set(this.workspaceImportNameAtom, value);
+    }
+
+    async importWorkspaceJson() {
+        const importName = globalStore.get(this.workspaceImportNameAtom).trim();
+        const importJson = globalStore.get(this.workspaceImportJsonAtom).trim();
+        if (importName === "") {
+            globalStore.set(this.errorMessageAtom, "Workspace name cannot be empty");
+            return;
+        }
+        if (importJson === "") {
+            globalStore.set(this.errorMessageAtom, "Workspace JSON cannot be empty");
+            return;
+        }
+
+        globalStore.set(this.workspaceBusyAtom, true);
+        globalStore.set(this.errorMessageAtom, null);
+        try {
+            const workspaceId = await this.env.services.workspace.ImportWorkspace(importName, importJson);
+            globalStore.set(this.workspaceImportNameAtom, "");
+            await this.refreshWorkspaceEntries();
+            globalStore.set(this.selectedWorkspaceIdAtom, workspaceId);
+            await this.exportWorkspace(workspaceId);
+        } catch (error) {
+            globalStore.set(this.errorMessageAtom, `Failed to import workspace: ${error.message || String(error)}`);
+        } finally {
+            globalStore.set(this.workspaceBusyAtom, false);
+        }
     }
 }

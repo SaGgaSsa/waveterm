@@ -22,6 +22,14 @@ export type WaveConfigEnv = WaveEnvSubset<{
     atoms: {
         fullConfigAtom: WaveEnv["atoms"]["fullConfigAtom"];
     };
+    services: {
+        workspace: {
+            ListWorkspaces: WaveEnv["services"]["workspace"]["ListWorkspaces"];
+            GetWorkspace: WaveEnv["services"]["workspace"]["GetWorkspace"];
+            ExportWorkspace: WaveEnv["services"]["workspace"]["ExportWorkspace"];
+            ImportWorkspace: WaveEnv["services"]["workspace"]["ImportWorkspace"];
+        };
+    };
     getBlockMetaKeyAtom: BlockMetaKeyAtomFnType<"file">;
     isWindows: WaveEnv["isWindows"];
 }>;
