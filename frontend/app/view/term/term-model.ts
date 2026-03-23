@@ -43,6 +43,8 @@ import { getBlockingCommand } from "./shellblocking";
 import { computeTheme, DefaultTermTheme } from "./termutil";
 import { TermWrap, WebGLSupported } from "./termwrap";
 
+const TerminalScriptMetaKey = "term:initscript.bash";
+
 export class TermViewModel implements ViewModel {
     viewType: string;
     nodeModel: BlockNodeModel;
@@ -1349,6 +1351,26 @@ export class TermViewModel implements ViewModel {
                 ],
             });
         }
+
+        const terminalScript = (blockData?.meta as Record<string, any> | undefined)?.[TerminalScriptMetaKey] as
+            | string
+            | null
+            | undefined;
+        advancedSubmenu.push({ type: "separator" });
+        advancedSubmenu.push({
+            type: "header",
+            label: "Experimental",
+        });
+        advancedSubmenu.push({
+            label: "Script",
+            sublabel: terminalScript?.trim() ? "Configured" : undefined,
+            click: () => {
+                modalsModel.pushModal("TerminalScriptModal", {
+                    blockId: this.blockId,
+                    initialScript: terminalScript,
+                });
+            },
+        });
 
         fullMenu.push({
             label: "Advanced",

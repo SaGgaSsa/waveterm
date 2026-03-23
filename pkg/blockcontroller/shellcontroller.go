@@ -45,6 +45,10 @@ const (
 )
 
 const (
+	TerminalInitScriptMetaKey = "term:initscript.bash"
+)
+
+const (
 	LocalConnVariant_GitBash = "gitbash"
 )
 
@@ -816,9 +820,18 @@ func getCustomInitScriptKeyCascade(shellType string) []string {
 
 func getCustomInitScript(logCtx context.Context, meta waveobj.MetaMapType, connName string, shellType string) string {
 	initScriptVal, metaKeyName := getCustomInitScriptValue(meta, connName, shellType)
+	return resolveInitScriptValue(logCtx, initScriptVal, metaKeyName)
+}
+
+func getTerminalInitScript(logCtx context.Context, meta waveobj.MetaMapType) string {
+	initScriptVal := meta.GetString(TerminalInitScriptMetaKey, "")
 	if initScriptVal == "" {
 		return ""
 	}
+	return resolveInitScriptValue(logCtx, initScriptVal, "blockmeta/"+TerminalInitScriptMetaKey)
+}
+
+func resolveInitScriptValue(logCtx context.Context, initScriptVal string, metaKeyName string) string {
 	if !fileutil.IsInitScriptPath(initScriptVal) {
 		blocklogger.Infof(logCtx, "[conndebug] inline initScript (size=%d) found in meta key: %s\n", len(initScriptVal), metaKeyName)
 		return initScriptVal

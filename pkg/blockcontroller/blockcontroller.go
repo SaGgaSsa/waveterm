@@ -489,6 +489,15 @@ func makeSwapToken(ctx context.Context, logCtx context.Context, blockId string, 
 	for k, v := range envMap {
 		token.Env[k] = v
 	}
-	token.ScriptText = getCustomInitScript(logCtx, blockMeta, remoteName, shellType)
+	baseScript := getCustomInitScript(logCtx, blockMeta, remoteName, shellType)
+	terminalScript := getTerminalInitScript(logCtx, blockMeta)
+	switch {
+	case baseScript != "" && terminalScript != "":
+		token.ScriptText = baseScript + " && " + terminalScript
+	case baseScript != "":
+		token.ScriptText = baseScript
+	default:
+		token.ScriptText = terminalScript
+	}
 	return token
 }
