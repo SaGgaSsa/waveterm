@@ -58,20 +58,24 @@ function TerminalScriptModal({ blockId, initialScript }: TerminalScriptModalProp
                 <div className="pb-2.5">
                     <h2 className="text-lg font-semibold text-primary">Terminal Script</h2>
                     <p className="mt-2 text-sm text-secondary">
-                        This bash script runs after the terminal connects and after any existing init script. Changes
-                        apply on the next terminal start or restart.
+                        This bash script runs after the terminal connects and after the widget&apos;s initial command,
+                        if one is configured. Changes apply on the next terminal start or restart.
                     </p>
                 </div>
                 <MultiLineInput
                     ref={textAreaRef}
                     value={script}
                     onChange={(e) => setScript(e.target.value)}
-                    className="w-full min-h-[180px] rounded-md border border-border bg-panel px-4 py-3 font-mono text-sm text-primary focus:ring-2 focus:ring-accent focus:outline-none"
-                    placeholder={'cd ~/workspaces/projects/cleep\nnpm test'}
+                    className="w-full min-h-[220px] rounded-md border border-border bg-panel px-4 py-3 font-mono text-sm text-primary focus:ring-2 focus:ring-accent focus:outline-none"
+                    placeholder={"ls"}
                     autoFocus={true}
-                    rows={8}
-                    maxRows={16}
+                    rows={10}
+                    maxRows={24}
                 />
+                <p className="mt-3 text-sm text-secondary">
+                    Tip: if a command depends on your shell setup, try{" "}
+                    <code className="font-mono text-xs">source ~/.bashrc &gt;/dev/null 2&gt;&amp;1 &amp;&amp; codex</code>.
+                </p>
                 {hasExistingScript && (
                     <div className="mt-4 flex justify-start">
                         <Button className="grey outline" onClick={handleClear}>
