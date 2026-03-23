@@ -186,6 +186,11 @@ export class WorkspaceServiceType {
         return callBackendService(this?.waveEnv, "workspace", "DeleteWorkspace", Array.from(arguments))
     }
 
+    // @returns workspaceJson
+    ExportWorkspace(workspaceId: string): Promise<string> {
+        return callBackendService(this?.waveEnv, "workspace", "ExportWorkspace", Array.from(arguments))
+    }
+
     // @returns colors
     GetColors(): Promise<string[]> {
         return callBackendService(this?.waveEnv, "workspace", "GetColors", Array.from(arguments))
@@ -200,9 +205,7 @@ export class WorkspaceServiceType {
     GetWorkspace(workspaceId: string): Promise<Workspace> {
         return callBackendService(this?.waveEnv, "workspace", "GetWorkspace", Array.from(arguments))
     }
-    ExportWorkspace(workspaceId: string): Promise<string> {
-        return callBackendService(this?.waveEnv, "workspace", "ExportWorkspace", Array.from(arguments))
-    }
+
     // @returns workspaceId (and object updates)
     ImportWorkspace(workspaceName: string, jsonPayload: string): Promise<string> {
         return callBackendService(this?.waveEnv, "workspace", "ImportWorkspace", Array.from(arguments))
